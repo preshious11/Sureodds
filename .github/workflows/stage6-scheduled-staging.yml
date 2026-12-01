@@ -13,8 +13,12 @@
 name: "🧪 STAGING — stage6-scheduled-staging"
 
 on:
-  schedule:
-    - cron: "0 8 * * *" # 08:00 UTC = 09:00 Africa/Lagos (no DST), matches POST_TIME
+  # The daily schedule is OFF: this staging run compares against the staging Cloudflare D1, whose schema was never
+  # migrated for the newer `picks` columns, so it failed every day from 2026-10-24 ("schema mismatch for picks;
+  # migrate before synchronization") while production runs on the Oracle server. Re-enable the cron below only
+  # after the staging D1 schema is migrated (or retired).
+  #   schedule:
+  #     - cron: "0 8 * * *" # 08:00 UTC = 09:00 Africa/Lagos (no DST), matches POST_TIME
   workflow_dispatch: {} # manual smoke-test of the scheduling wiring itself; same safe-by-default rule applies
 
 jobs:

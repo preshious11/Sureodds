@@ -137,3 +137,38 @@ def test_gitignore_has_replay_db_exception():
     assert "!tests/fixtures/replay/replay.db" in content, (
         ".gitignore is still blocking tests/fixtures/replay/replay.db"
     )
+
+
+def _top_row(i, price, prob, books, sport="basketball"):
+    return {"id": f"r{i}", "fixture_key": f"f{i}", "canonical_event_id": f"e{i}", "status": "pending",
+            "start_utc": "2026-12-01T20:00:00Z", "sport": sport, "market": "result2", "selection": "home",
+            "period": "full", "stat": "points", "entity": "all", "line": None, "price": price, "prob": prob,
+            "ev": -0.02, "edge_ev": None, "rank_score": prob - 0.04, "books": books, "quality": "main",
+            "league": "L", "sources": {}}
+
+
+def test_top_falls_back_to_two_books_only_when_the_strict_pool_cannot_make_a_ticket():
+    """1 Dec 2026: the only 3-book leg paid 1.22 so no Bet of the Day was published; two 2-book legs made 2.13."""
+    from predbot.selection.top import select_top
+    rows = [_top_row(0, 1.2198, 0.80, 7), _top_row(1, 1.4745, 0.65, 2), _top_row(2, 1.446, 0.68, 2)]
+    cfg = Config()
+    assert cfg.top_min_books == 3 and cfg.top_min_books_fallback == 2
+    top, diag = select_top(rows, cfg, "2026-12-01T08:20:00Z")
+    assert 2.0 <= diag["combined_odds"] <= 2.5 and len(top) == 2 and diag["min_books_used"] == 2
+
+
+def test_top_keeps_the_strict_three_book_pool_whenever_it_succeeds():
+    from predbot.selection.top import select_top
+    rows = [_top_row(0, 1.40, 0.72, 4), _top_row(1, 1.45, 0.70, 4), _top_row(2, 1.43, 0.71, 2)]
+    top, diag = select_top(rows, Config(), "2026-12-01T08:20:00Z")
+    assert top and "min_books_used" not in diag and all(r["books"] >= 3 for r in top)
+
+
+def test_top_never_falls_back_below_the_configured_floor_and_can_be_disabled():
+    import dataclasses
+    from predbot.selection.top import select_top
+    one_book = [_top_row(0, 1.45, 0.70, 1), _top_row(1, 1.45, 0.70, 1)]
+    assert select_top(one_book, Config(), "2026-12-01T08:20:00Z")[0] == []
+    two_book = [_top_row(0, 1.45, 0.70, 2), _top_row(1, 1.45, 0.70, 2)]
+    off = dataclasses.replace(Config(), top_min_books_fallback=3)
+    assert select_top(two_book, off, "2026-12-01T08:20:00Z")[0] == []

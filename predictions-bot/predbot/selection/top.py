@@ -3,6 +3,7 @@
 A bounded search maximizes joint evidence-adjusted strict-win confidence within
  the odds band, then expected return. Tickets outside the configured combined odds band are withheld.
 """
+import dataclasses
 import json
 import math
 from collections import Counter
@@ -103,7 +104,7 @@ def _confidence(row):
     return min(1.0, max(1e-6, float(score)))
 
 
-def select_top(rows, cfg, now_utc, reject_sink=None):
+def _select_top(rows, cfg, now_utc, reject_sink=None):
     """``reject_sink`` (Part 4 rejection logging, 2026-10-23), optional: a
     ``callable(row, reason, winner_row=None)`` invoked at every point this already increments
     ``rejected`` - purely additive instrumentation (predbot/selection/rejections.py persists it; it
@@ -152,4 +153,33 @@ def select_top(rows, cfg, now_utc, reject_sink=None):
     if selected and not cfg.top_odds_target <= odds <= cfg.top_odds_max:
         diagnostics.update(selected=0, target_reached=False, reason='target_unreachable')
         return [], diagnostics
+    return selected, diagnostics
+
+
+def select_top(rows, cfg, now_utc, reject_sink=None):
+    """Bet of the Day. Demands ``TOP_MIN_BOOKS`` distinct books per leg; when that strict pool cannot form a ticket in
+    the odds band, retries once at ``TOP_MIN_BOOKS_FALLBACK`` (never below it) instead of publishing nothing.
+
+    Dec 2026: on 30 Nov and 1 Dec almost every candidate had exactly two books (the Odds API covers few leagues a day),
+    the strict pool held 3 and 1 legs, and no Bet of the Day was published although a 2.03 / 2.13 ticket existed. Every
+    other Top gate (probability, odds band, sharp value, diversity) is unchanged in both passes. The strict pass wins
+    whenever it succeeds, so a day with enough well-covered legs behaves exactly as before."""
+    fallback = getattr(cfg, 'top_min_books_fallback', cfg.top_min_books)
+    if fallback >= cfg.top_min_books:
+        return _select_top(rows, cfg, now_utc, reject_sink)
+    calls = []
+    strict_sink = (lambda row, why, winner_row=None: calls.append((row, why, winner_row))) if reject_sink else None
+    selected, diagnostics = _select_top(rows, cfg, now_utc, strict_sink)
+    if selected:
+        for row, why, winner_row in calls:
+            reject_sink(row, why, winner_row=winner_row)
+        return selected, diagnostics
+    relaxed = dataclasses.replace(cfg, top_min_books=fallback)
+    selected, relaxed_diagnostics = _select_top(rows, relaxed, now_utc, reject_sink)
+    if selected:
+        relaxed_diagnostics['min_books_used'] = fallback
+        return selected, relaxed_diagnostics
+    if reject_sink:
+        for row, why, winner_row in calls:      # nothing qualified either way: keep the strict pass's rejection log
+            reject_sink(row, why, winner_row=winner_row)
     return selected, diagnostics

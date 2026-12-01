@@ -339,6 +339,9 @@ class Config:
     #: lines and 50% of SGO's had a single book, while the Odds API EU feed and SGO consensus carry 6+, so 3 keeps
     #: the Top on well-covered lines without emptying the slate.
     top_min_books: int = field(default_factory=lambda: _int("TOP_MIN_BOOKS", 3))
+    #: Bet of the Day is retried at this many distinct books ONLY when the strict ``TOP_MIN_BOOKS`` pool cannot form a
+    #: ticket in the odds band (see selection/top.py). Set equal to TOP_MIN_BOOKS to disable the fallback.
+    top_min_books_fallback: int = field(default_factory=lambda: _int("TOP_MIN_BOOKS_FALLBACK", 2))
     #: Daily coverage by market quality (main / secondary / restricted, see selection/evidence.py). A single-book
     #: line is never strong confirmation; thinner market classes need more independent books.
     daily_min_books: int = field(default_factory=lambda: _int("DAILY_MIN_BOOKS", 2))

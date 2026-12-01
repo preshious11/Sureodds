@@ -4,6 +4,7 @@ Daily, honest confidence and accuracy tracking.
 These tests verify the IMPLEMENTATION. They say nothing about whether live hit rate improves - that needs settled,
 out-of-sample picks (see ``cli.py accuracy``)."""
 from __future__ import annotations
+import dataclasses
 
 import math
 import random
@@ -202,7 +203,9 @@ def test_secondary_and_restricted_markets_need_more_books():
 
 def test_top_needs_three_distinct_books():
     pool2 = [cand(_fx(i), p=0.72, price=1.45, quotes=books(2, 1.45)) for i in range(6)]
-    assert select(pool2, Config(), dt()).top == []
+    strict = dataclasses.replace(Config(), top_min_books_fallback=3)           # the fallback off: the strict gate alone
+    assert select(pool2, strict, dt()).top == []
+    assert len(select(pool2, Config(), dt()).top) == 2                          # default: a 2-book pool is used only because no 3-book ticket exists
     pool3 = [cand(_fx(i), p=0.72, price=1.45, quotes=books(3, 1.45)) for i in range(6)]
     assert len(select(pool3, Config(), dt()).top) == 2
 
